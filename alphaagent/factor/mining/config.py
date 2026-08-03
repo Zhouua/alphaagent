@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from dataclasses import field
 from pathlib import Path
 
 from alphaagent.factor.mining.context import StockEvalContext
@@ -28,5 +29,8 @@ class MiningConfig:
     similar_top_k: int = 3
     ingest_overwrite: bool = False
     auto_realign_panel: bool = True
+    admission_profile: str = "legacy"
+    admission_thresholds: dict[str, float | int] = field(default_factory=dict)
+    protocol_version: str | None = None
     registry_path: Path = Path("artifacts/factorzoo/stock_1d/mining_delivered_registry.json")
     expr_dir: Path = Path("artifacts/factorzoo/stock_1d/expressions")

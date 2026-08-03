@@ -13,6 +13,10 @@ from alphaagent.factor.mining.service import StockEvalService
 from alphaagent.factor.zoo import DEFAULT_FACTORLIB_ROOT, FactorZoo
 from alphaagent.factor.zoo.realign import panel_paths_match, realign_factorlib_to_panel
 from alphaagent.factor.mining.registry_io import upsert_mining_registry
+from alphaagent.factor.mining.admission import (
+    evaluate_alphamining_admission,
+    valid_rank_exposure_neighbors,
+)
 
 
 def slug_factor_id(name: str) -> str:
@@ -59,6 +63,8 @@ class FactorSubmitService:
         similar_top_k: int = 3,
         overwrite: bool = False,
         auto_realign_panel: bool = True,
+        admission_profile: str = "legacy",
+        admission_thresholds: dict[str, float | int] | None = None,
     ) -> None:
         self.service = service
         self.factorlib_path = Path(factorlib_path).expanduser().resolve()
@@ -69,6 +75,8 @@ class FactorSubmitService:
         self.similar_top_k = similar_top_k
         self.overwrite = overwrite
         self.auto_realign_panel = auto_realign_panel
+        self.admission_profile = admission_profile
+        self.admission_thresholds = dict(admission_thresholds or {})
 
     def submit(
         self,
@@ -108,6 +116,37 @@ class FactorSubmitService:
             }
 
         ctx = session.ctx
+        aligned_gate: dict[str, Any] | None = None
+        if self.admission_profile == "alphamining":
+            try:
+                aligned_gate = evaluate_alphamining_admission(
+                    expr,
+                    session.panel,
+                    label_col=ctx.label_col,
+                    train_range=(ctx.train_start, ctx.train_end),
+                    valid_range=(ctx.val_start, ctx.val_end),
+                    thresholds=self.admission_thresholds,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "ok": False,
+                    "stored": False,
+                    "error": f"alphamining_admission_error: {exc}",
+                    "error_type": type(exc).__name__,
+                }
+            if not aligned_gate["passed"]:
+                return {
+                    "ok": False,
+                    "stored": False,
+                    "error": "alphamining_gate_failed",
+                    "error_type": "DeliveryCheckError",
+                    "delivery_check": {
+                        "profile": "alphamining",
+                        "passed": False,
+                        "fail_reasons": aligned_gate["reasons"],
+                    },
+                    "alphamining_gate": aligned_gate,
+                }
         try:
             zoo = FactorZoo.open(self.factorlib_path)
         except FileNotFoundError as e:
@@ -172,17 +211,55 @@ class FactorSubmitService:
                 "error_type": "PanelMismatchError",
             }
 
+        aligned_similarity: dict[str, Any] | None = None
+        if aligned_gate is not None:
+            try:
+                aligned_similarity = valid_rank_exposure_neighbors(
+                    expr,
+                    panel,
+                    zoo,
+                    valid_range=(ctx.val_start, ctx.val_end),
+                    exclude_factor_id=factor_id,
+                    top_k=self.similar_top_k,
+                )
+            except Exception as exc:  # noqa: BLE001
+                return {
+                    "ok": False,
+                    "stored": False,
+                    "error": f"alphamining_dedup_error: {exc}",
+                    "error_type": type(exc).__name__,
+                }
+            if aligned_similarity["max_abs_corr"] >= self.max_cs_corr:
+                return {
+                    "ok": False,
+                    "stored": False,
+                    "error": (
+                        f"valid_rank_exposure_corr={aligned_similarity['max_abs_corr']:.4f} "
+                        f">= {self.max_cs_corr}"
+                    ),
+                    "error_type": "DuplicateFactorError",
+                    "similarity": aligned_similarity,
+                    "alphamining_gate": aligned_gate,
+                }
+
+        # 对齐模式已用 valid Rank 暴露去重；不再让旧的全期原值相关门额多加一票。
+        ingest_max_corr = 1.01 if aligned_gate is not None else self.max_cs_corr
         result = ingest_factor(
             zoo,
             factor_id=factor_id,
             name=name,
             expr=expr,
             panel=panel,
-            policy=IngestPolicy.from_context(ctx, max_cs_corr=self.max_cs_corr, similar_top_k=self.similar_top_k),
+            policy=IngestPolicy.from_context(ctx, max_cs_corr=ingest_max_corr, similar_top_k=self.similar_top_k),
             overwrite=self.overwrite,
         )
 
-        delivery_ok, delivery_reasons = check_delivery_metrics(result.metrics)
+        if aligned_gate is not None:
+            delivery_ok, delivery_reasons = True, []
+            result.metrics["alphamining_gate"] = aligned_gate
+            result.similarity = aligned_similarity
+        else:
+            delivery_ok, delivery_reasons = check_delivery_metrics(result.metrics)
         rolled_back = False
         if result.stored and not delivery_ok:
             zoo.delete_factor(factor_id)
@@ -205,11 +282,17 @@ class FactorSubmitService:
             "comment": comment.strip(),
             "eval_range": {"start": ctx.train_start, "end": ctx.val_end},
             "metrics": result.metrics,
-            "delivery_check": {"passed": delivery_ok, "fail_reasons": delivery_reasons},
+            "delivery_check": {
+                "profile": self.admission_profile,
+                "passed": delivery_ok,
+                "fail_reasons": delivery_reasons,
+            },
             "similarity": result.similarity,
             "skipped_reason": result.skipped_reason,
             "rolled_back": rolled_back,
         }
+        if aligned_gate is not None:
+            payload["alphamining_gate"] = aligned_gate
         if realign_info and realign_info.get("realigned"):
             payload["panel_realigned"] = realign_info
 

@@ -16,6 +16,7 @@ class SessionCreateRequest:
     val_end: str = "2023-12-31"
     label_col: str = DEFAULT_LABEL_COL
     include_fundamentals: bool = True
+    history_start: str | None = None
 
 
 @dataclass

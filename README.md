@@ -72,6 +72,27 @@ Set `TUSHARE_TOKEN` in `.env`, then run the fetch + build commands shown in
 | [docs/data_release.md](docs/data_release.md) | Open data package layout & restore |
 | [docs/panel_fundamental_fields.md](docs/panel_fundamental_fields.md) | Panel fundamental columns |
 | [docs/factor_metrics.md](docs/factor_metrics.md) | Factor evaluation metrics |
+| [docs/alphamining_aligned_experiment.md](docs/alphamining_aligned_experiment.md) | Qlib CSI300 protocol, portable export, and public AlphaMining comparison |
+
+## AlphaMining-aligned experiment (Qlib, no Docker)
+
+For the CSI300 / 10-day Open-to-Open comparison, use the isolated Qlib workflow instead of the
+legacy Tushare/ZZ1000 defaults:
+
+```bash
+pyenv local 3.11.8
+python -m venv .venv
+.venv/bin/pip install -e '.[dev,mining,qlib]'
+export QLIB_PROVIDER_URI=~/.qlib/qlib_data/cn_data
+.venv/bin/python scripts/prepare_aligned_panel.py
+.venv/bin/python scripts/run_aligned_mining.py --check-only
+.venv/bin/python scripts/run_aligned_mining.py
+.venv/bin/python scripts/export_alphamining_library.py
+```
+
+This path does not use Docker or Conda. Search assets end at validation (2021-11-30); held-out test
+access exists only in `scripts/public_evaluate.py --public-test`. See the alignment guide above for
+the exact Ridge/TopkDropout protocol and comparison command.
 
 ## Factor sync (team)
 

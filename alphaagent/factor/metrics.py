@@ -145,25 +145,37 @@ def cs_ic_summary(
     daily_ic: pd.Series,
     daily_rank_ic: pd.Series | None = None,
 ) -> dict[str, float | int]:
-    """由逐日截面 IC / RANKIC 汇总 IC、ICIR、RANKIC。"""
+    """由逐日截面 IC / RANKIC 汇总 IC、ICIR、RANKIC、RANKICIR。"""
     ic_vals = daily_ic[np.isfinite(daily_ic.to_numpy(dtype=float, copy=False))]
     n_days = int(len(ic_vals))
     if n_days == 0:
-        return {"ic": float("nan"), "icir": float("nan"), "rank_ic": float("nan"), "n_days": 0}
+        return {
+            "ic": float("nan"),
+            "icir": float("nan"),
+            "rank_ic": float("nan"),
+            "rank_icir": float("nan"),
+            "n_days": 0,
+        }
 
     ic_mean = float(ic_vals.mean())
     ic_std = float(ic_vals.std(ddof=1)) if n_days > 1 else float("nan")
     icir = ic_mean / ic_std if ic_std and np.isfinite(ic_std) and ic_std > 0 else float("nan")
 
     rank_ic_mean = float("nan")
+    rank_icir = float("nan")
     if daily_rank_ic is not None:
         rv = daily_rank_ic[np.isfinite(daily_rank_ic.to_numpy(dtype=float, copy=False))]
-        rank_ic_mean = float(rv.mean()) if len(rv) else float("nan")
+        if len(rv):
+            rank_ic_mean = float(rv.mean())
+            rank_std = float(rv.std(ddof=1)) if len(rv) > 1 else float("nan")
+            if np.isfinite(rank_std) and rank_std > 0:
+                rank_icir = rank_ic_mean / rank_std
 
     return {
         "ic": ic_mean,
         "icir": icir,
         "rank_ic": rank_ic_mean,
+        "rank_icir": rank_icir,
         "n_days": n_days,
     }
 
@@ -197,6 +209,7 @@ def evaluate_cs_on_panel(
         "ic": cs["ic"],
         "icir": cs["icir"],
         "rank_ic": cs["rank_ic"],
+        "rank_icir": cs["rank_icir"],
         "n_days": cs["n_days"],
         "cs_pearson_autocorr": cross_sectional_lag1_pearson_autocorr(
             factor_series,

@@ -1,0 +1,75 @@
+# AlphaAgent / AlphaMining 共用实验协议。
+#
+# 搜索进程只能读取 data.mining_end 及以前的数据。test 段只允许由
+# scripts/public_evaluate.py 在显式传入 --public-test 后访问。
+
+protocol_version: alphamining-aligned-csi300-o2o10-v1
+
+data:
+  provider_uri: ~/.qlib/qlib_data/cn_data
+  region: cn
+  universe: csi300
+  benchmark: SH000300
+  fields: [open, high, low, close, volume, vwap]
+  # 额外历史只用于 train 首日的回看窗口；不参与指标计算。
+  history_start: 2009-01-01
+  mining_end: 2021-11-30
+  panel_path: artifacts/experiments/alphamining_aligned/mining_panel.parquet
+  max_lookback: 120
+
+segments:
+  train: [2010-01-01, 2019-11-30]
+  valid: [2020-01-01, 2021-11-30]
+  test: [2022-01-01, 2025-12-31]
+
+target:
+  name: label_10d_open_to_open
+  price_field: open
+  horizon: 10
+  expression: Ref($open, -11) / Ref($open, -1) - 1
+
+model:
+  class: LinearModel
+  module_path: qlib.contrib.model.linear
+  estimator: ridge
+  alpha: 10.0
+  fit_intercept: false
+
+strategy:
+  class: TopkDropoutStrategy
+  topk: 50
+  n_drop: 5
+  deal_price: open
+  account: 100000000
+  open_cost: 0.0005
+  close_cost: 0.0015
+  min_cost: 5
+
+# 与 AlphaMining Gate 1/2 对齐。valid 不单独投票；pooled 是
+# train 与 valid 两段逐日 RankIC 的并集，不包含 2019-12 embargo。
+admission:
+  profile: alphamining
+  min_coverage: 0.5
+  min_dates: 20
+  min_cross_section: 20
+  train_rank_ic_min: 0.02
+  train_rank_icir_min: 0.1
+  pooled_rank_ic_min: 0.02
+  pooled_rank_icir_min: 0.1
+  exposure_corr_max: 0.7
+
+mining:
+  factorlib_path: artifacts/experiments/alphamining_aligned/factorzoo
+  registry_path: artifacts/experiments/alphamining_aligned/mining_registry.json
+  expression_dir: artifacts/experiments/alphamining_aligned/expressions
+  log_dir: logs/experiments/alphamining_aligned
+  max_factors: 2048
+  max_parallel_eval: 4
+  max_tool_workers: 4
+  max_turns: 5
+  max_tool_calls_per_round: 8
+
+export:
+  registry_path: artifacts/experiments/alphamining_aligned/export/alphaagent_registry.json
+  manifest_path: artifacts/experiments/alphamining_aligned/export/manifest.json
+

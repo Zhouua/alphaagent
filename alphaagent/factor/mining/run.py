@@ -13,7 +13,7 @@ from alphaagent.factor.mining.config import MiningConfig
 from alphaagent.factor.mining.console import ConsolePrinter
 from alphaagent.factor.mining.loop import run_trajectory
 from alphaagent.factor.mining.operators import list_operator_names
-from alphaagent.factor.mining.prompts import build_system_prompt
+from alphaagent.factor.mining.prompts import build_alphamining_system_prompt, build_system_prompt
 from alphaagent.factor.mining.submit import FactorSubmitService, default_factorlib_path
 from alphaagent.factor.mining.tools import FactorEvalTools
 
@@ -49,6 +49,7 @@ def run_factor_mining(
             val_end=ctx.val_end,
             label_col=ctx.label_col,
             include_fundamentals=ctx.include_fundamentals,
+            history_start=ctx.history_start,
         )
     )
 
@@ -65,16 +66,24 @@ def run_factor_mining(
             similar_top_k=config.similar_top_k,
             overwrite=config.ingest_overwrite,
             auto_realign_panel=config.auto_realign_panel,
+            admission_profile=config.admission_profile,
+            admission_thresholds=config.admission_thresholds,
         )
 
     tools = FactorEvalTools(service, session_resp.session_id, submit_service=submit_service)
-    system_prompt = build_system_prompt(
-        include_operator_catalog=include_operator_catalog,
-        enable_submit=config.enable_submit,
-        extra_instructions=extra_instructions,
-        label_col=ctx.label_col,
-        include_fundamentals=ctx.include_fundamentals,
-    )
+    if config.admission_profile == "alphamining":
+        system_prompt = build_alphamining_system_prompt(
+            enable_submit=config.enable_submit,
+            extra_instructions=extra_instructions,
+        )
+    else:
+        system_prompt = build_system_prompt(
+            include_operator_catalog=include_operator_catalog,
+            enable_submit=config.enable_submit,
+            extra_instructions=extra_instructions,
+            label_col=ctx.label_col,
+            include_fundamentals=ctx.include_fundamentals,
+        )
 
     printer = ConsolePrinter() if verbose else None
     if printer is not None:

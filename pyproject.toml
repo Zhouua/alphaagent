@@ -19,6 +19,7 @@ dependencies = [
 dev = ["pytest>=8"]
 model = ["lightgbm>=4.0", "scikit-learn>=1.4"]
 mining = ["openai>=1.0", "agentscope>=2.0.0"]
+qlib = ["pyqlib==0.9.7", "scikit-learn>=1.4"]
 qmt = []
 
 [dependency-groups]

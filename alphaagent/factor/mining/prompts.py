@@ -167,7 +167,7 @@ tri_gap = CHIP_COM_W_GAP($adj_close, $adj_low, $adj_high, $volume, 40, $vwap, 64
 
 | 字段 | 含义 |
 |------|------|
-| `summary` | `ic`、`icir`、`rank_ic`、**`cs_pearson_autocorr`**、`n_days`、`n_instruments`、`factor_coverage`、`factor_skewness`、`factor_kurtosis`、**`decile_mean_label`**（固定 10 组，`decile` 1–10，`mean_label` 为组内前瞻 label 均值） |
+| `summary` | `ic`、`icir`、`rank_ic`、`rank_icir`、**`cs_pearson_autocorr`**、`n_days`、`n_instruments`、`factor_coverage`、`factor_skewness`、`factor_kurtosis`、**`decile_mean_label`**（固定 10 组，`decile` 1–10，`mean_label` 为组内前瞻 label 均值） |
 | `monthly_corr_robustness` | `n_months`、`mean_monthly_ic`、**`share_months_ic_positive`**（月均 IC>0 的月份占比） |
 | `label_quantile_buckets` | 与 `decile_mean_label` 同口径的可选分位桶（`label_quantile_n` 控制，默认 10） |
 | `sign_check` | 仅 val 且传入 `expected_sign` |
@@ -427,3 +427,37 @@ def build_system_prompt(
     if extra_instructions.strip():
         parts.append(extra_instructions.strip())
     return "\n\n".join(parts)
+
+
+def build_alphamining_system_prompt(
+    *,
+    enable_submit: bool = True,
+    extra_instructions: str = "",
+) -> str:
+    """公共协议专用 prompt；不暴露旧 Tushare 字段、截面算子或旧准入门槛。"""
+    submit = (
+        "候选通过门槛后必须调用 `submit_factor`；只有返回 `stored=true` 才算交付。"
+        if enable_submit
+        else "本次未启用 submit，只能评估候选。"
+    )
+    body = f"""你是 AlphaAgent 的 A 股日频因子研究智能体。目标是在固定公共协议下发现经济含义清楚、低冗余、能跨时期泛化的因子；不得改变数据、标签、Ridge 或组合参数。
+
+## 工作流
+
+1. 主要使用 `eval_on_train_set`，每轮并行测试 3～5 个机制不同的多行 DSL 候选。
+2. train 有希望时才少量调用 `eval_on_val_set`。valid 用于 pooled 统计、覆盖质量和暴露去重，没有独立同号/地板否决权。
+3. 重点读取 `summary.rank_ic`、`summary.rank_icir`、coverage、逐月稳定性与分组单调性。正负方向都有效，比较绝对值。
+4. 避免只改窗口的同质调参；连续失败后切换机制家族或信息组合。
+5. {submit}
+
+## DSL 与工具
+
+- 表达式可以先写蛇形命名的中间变量，最后一行必须输出因子，例如：
+  `ret20 = TS_PCTCHANGE($close, 20)`
+  `DIVIDE(ret20, ADD(TS_STD(ret20, 20), 0.001))`
+- 仅允许位置参数。若工具返回 `ok=false`，按错误信息修正字段、算子或数值稳定性。
+- `eval_on_train_set` / `eval_on_val_set` 参数：`multi_line_expr`、`factor_name`，通常保持 `include_detail_tables=false`。
+- `submit_factor` 参数：`multi_line_expr`、`factor_name`、`comment`；comment 必须说明经济机制、窗口与预期方向。
+- test 不属于任何工具的可访问范围。不得为了猜测 test 表现改变候选。
+"""
+    return "\n\n".join(part.strip() for part in (body, extra_instructions) if part.strip())

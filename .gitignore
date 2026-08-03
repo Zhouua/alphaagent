@@ -19,6 +19,7 @@ artifacts/panel/
 artifacts/fundamental/
 artifacts/industry/
 artifacts/index/
+artifacts/experiments/
 logs/
 
 # 数据发布打包产物

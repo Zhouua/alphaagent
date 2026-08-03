@@ -82,6 +82,7 @@ def _build_summary(
         "ic": cs["ic"],
         "icir": cs["icir"],
         "rank_ic": cs["rank_ic"],
+        "rank_icir": cs["rank_icir"],
         "n_days": cs["n_days"],
         "n_instruments": n_inst,
         "factor_coverage": coverage(values),
@@ -147,10 +148,10 @@ def evaluate_factor_on_split(
 ) -> dict[str, Any]:
     """在 train/val 窗上评估多行 DSL，返回未格式化的原始结果 dict。"""
     ctx = session.ctx
-    panel, start, end = session.get_split_panel(split)
+    panel, metric_panel, start, end = session.get_split_panels(split)
     date_range = {"start": start, "end": end}
 
-    if panel.empty:
+    if metric_panel.empty:
         return {
             "ok": False,
             "error": "日期窗内无 panel 数据",
@@ -202,9 +203,11 @@ def evaluate_factor_on_split(
         }
 
     t_align = time.perf_counter()
-    values = align_series_to_panel(out, panel)
-    factor_series = pd.Series(values, index=panel.index, name=factor_name, dtype=np.float32)
-    label_series = panel[ctx.label_col]
+    values_full = align_series_to_panel(out, panel)
+    metric_mask = panel.index.isin(metric_panel.index)
+    values = values_full[metric_mask]
+    factor_series = pd.Series(values, index=metric_panel.index, name=factor_name, dtype=np.float32)
+    label_series = metric_panel[ctx.label_col]
     timing["align_ms"] = (time.perf_counter() - t_align) * 1000
 
     t_metrics = time.perf_counter()

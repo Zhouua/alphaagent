@@ -71,6 +71,7 @@ def _format_summary(summary: dict[str, Any]) -> dict[str, Any]:
         "ic": _round_float4(summary.get("ic")),
         "icir": _round_float4(summary.get("icir")),
         "rank_ic": _round_float4(summary.get("rank_ic")),
+        "rank_icir": _round_float4(summary.get("rank_icir")),
         "n_days": int(summary["n_days"]) if summary.get("n_days") is not None else None,
         "n_instruments": int(summary["n_instruments"]) if summary.get("n_instruments") is not None else None,
         "factor_coverage": _round_float4(summary.get("factor_coverage")),

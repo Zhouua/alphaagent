@@ -24,16 +24,24 @@ class StockEvalSession:
     _split_cache: dict[str, pd.DataFrame] = field(default_factory=dict, repr=False)
     _split_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
-    def get_split_panel(self, split: str) -> tuple[pd.DataFrame, str, str]:
-        """返回 (panel_slice, start, end)。"""
+    def get_split_panels(self, split: str) -> tuple[pd.DataFrame, pd.DataFrame, str, str]:
+        """返回 (含过去 warm-up 的求值 panel, 指标 panel, start, end)。
+
+        train 求值绝不读取 train_end 之后的行；valid 可读取此前历史，但指标只取 valid。
+        """
         start, end = self.ctx.split_range(split)
         with self._split_lock:
             cached = self._split_cache.get(split)
-            if cached is not None:
-                return cached, start, end
-            sliced = slice_panel(self.panel, start=start, end=end)
-            self._split_cache[split] = sliced
-            return sliced, start, end
+            if cached is None:
+                cached = slice_panel(self.panel, start=None, end=end)
+                self._split_cache[split] = cached
+            metric = slice_panel(cached, start=start, end=end)
+            return cached, metric, start, end
+
+    def get_split_panel(self, split: str) -> tuple[pd.DataFrame, str, str]:
+        """旧接口：仅返回指标区间。"""
+        _, metric, start, end = self.get_split_panels(split)
+        return metric, start, end
 
 
 class SessionStore:

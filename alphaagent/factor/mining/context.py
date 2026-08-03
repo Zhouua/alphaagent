@@ -18,6 +18,8 @@ class StockEvalContext:
     val_start: str = "2022-01-01"
     val_end: str = "2023-12-31"
     label_col: str = DEFAULT_LABEL_COL
+    history_start: str | None = None
+    """滚动算子 warm-up 起点；只提供过去历史，不进入 split 指标。"""
     include_fundamentals: bool = True
     """是否载入基本面列（``funda_*``）。挖价量因子时可关闭以省内存。"""
 
@@ -29,8 +31,8 @@ class StockEvalContext:
         raise ValueError(f"未知 split: {split!r}")
 
     def coverage_range(self) -> tuple[str, str]:
-        """train ∪ val 日期并集。"""
+        """搜索可载入范围；上限永远是 val_end。"""
         return (
-            min(self.train_start, self.val_start),
+            min(self.history_start or self.train_start, self.train_start, self.val_start),
             max(self.train_end, self.val_end),
         )

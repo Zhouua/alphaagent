@@ -41,6 +41,7 @@ class StockEvalService:
             val_end=req.val_end,
             label_col=req.label_col,
             include_fundamentals=req.include_fundamentals,
+            history_start=req.history_start,
         )
         session = self.sessions.create(ctx)
         cols = list(session.panel.columns[:12])

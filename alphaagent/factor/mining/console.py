@@ -87,6 +87,7 @@ def _metrics_parts(
         f"IC={_fmt_num(summ.get('ic'))}",
         f"ICIR={_fmt_num(summ.get('icir'))}",
         f"RANKIC={_fmt_num(summ.get('rank_ic'))}",
+        f"RANKICIR={_fmt_num(summ.get('rank_icir'))}",
         f"cov={_fmt_num(summ.get('factor_coverage'))}",
         f"csAuto={_fmt_num(summ.get('cs_pearson_autocorr'))}",
         f"days={summ.get('n_days') if summ.get('n_days') is not None else '—'}",
